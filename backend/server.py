@@ -1,0 +1,379 @@
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Optional
+from datetime import datetime, time
+from bson import ObjectId
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+from dotenv import load_dotenv
+from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+import base64
+import json
+
+# Load environment variables
+load_dotenv()
+
+app = FastAPI()
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# MongoDB setup
+MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
+DB_NAME = os.getenv("DB_NAME", "smart_diet_app")
+EMERGENT_LLM_KEY = os.getenv("EMERGENT_LLM_KEY", "")
+
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
+
+# Collections
+users_collection = db["users"]
+diet_plans_collection = db["diet_plans"]
+exercises_collection = db["exercises"]
+health_tracking_collection = db["health_tracking"]
+reminders_collection = db["reminders"]
+
+# Helper function to convert ObjectId to string
+def serialize_doc(doc):
+    if doc and "_id" in doc:
+        doc["_id"] = str(doc["_id"])
+    return doc
+
+# Pydantic models
+class UserProfile(BaseModel):
+    name: str
+    email: str
+    photo: str  # base64 encoded
+    age: int
+    height: float  # in cm
+    weight: float  # in kg
+    medical_issues: Optional[str] = ""
+    dietary_preferences: List[str] = []
+
+class WeightLog(BaseModel):
+    date: str
+    weight: float
+
+class SleepLog(BaseModel):
+    date: str
+    hours: float
+
+class ExerciseLog(BaseModel):
+    date: str
+    completed: bool
+    exercise_name: str
+
+class ReminderModel(BaseModel):
+    type: str  # breakfast, lunch, dinner, water, sleep
+    time: str  # HH:MM format
+    enabled: bool
+
+# API Endpoints
+
+@app.get("/api/health")
+async def health_check():
+    return {"status": "healthy", "service": "Smart Diet App API"}
+
+@app.post("/api/users")
+async def create_user(user: UserProfile):
+    """Create a new user profile"""
+    user_dict = user.dict()
+    user_dict["created_at"] = datetime.utcnow()
+    
+    # Check if user already exists
+    existing_user = await users_collection.find_one({"email": user.email})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="User already exists")
+    
+    result = await users_collection.insert_one(user_dict)
+    
+    # Create default reminders
+    default_reminders = [
+        {"user_id": str(result.inserted_id), "type": "breakfast", "time": "08:00", "enabled": True},
+        {"user_id": str(result.inserted_id), "type": "lunch", "time": "13:00", "enabled": True},
+        {"user_id": str(result.inserted_id), "type": "dinner", "time": "19:00", "enabled": True},
+        {"user_id": str(result.inserted_id), "type": "water", "time": "10:00", "enabled": True},
+        {"user_id": str(result.inserted_id), "type": "sleep", "time": "22:00", "enabled": True},
+    ]
+    await reminders_collection.insert_many(default_reminders)
+    
+    # Initialize health tracking
+    health_tracking = {
+        "user_id": str(result.inserted_id),
+        "weight_logs": [{"date": datetime.utcnow().isoformat(), "weight": user.weight}],
+        "sleep_logs": [],
+        "exercise_logs": []
+    }
+    await health_tracking_collection.insert_one(health_tracking)
+    
+    return {"id": str(result.inserted_id), "message": "User created successfully"}
+
+@app.get("/api/users/{user_id}")
+async def get_user(user_id: str):
+    """Get user profile"""
+    user = await users_collection.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return serialize_doc(user)
+
+@app.put("/api/users/{user_id}")
+async def update_user(user_id: str, user: UserProfile):
+    """Update user profile"""
+    user_dict = user.dict()
+    result = await users_collection.update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": user_dict}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "User updated successfully"}
+
+@app.post("/api/diet-plan/{user_id}")
+async def generate_diet_plan(user_id: str):
+    """Generate AI-powered diet plan based on user profile and photo"""
+    user = await users_collection.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    try:
+        # Create AI chat instance
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"diet_{user_id}_{datetime.utcnow().timestamp()}",
+            system_message="You are a professional nutritionist and diet expert. Generate personalized diet plans based on user data."
+        ).with_model("openai", "gpt-5.2")
+        
+        # Prepare user data for AI
+        dietary_prefs = ", ".join(user.get("dietary_preferences", [])) or "No specific preferences"
+        medical_issues = user.get("medical_issues", "None")
+        
+        # Create message with image
+        user_photo_base64 = user.get("photo", "").split(",")[-1] if "," in user.get("photo", "") else user.get("photo", "")
+        
+        image_content = ImageContent(image_base64=user_photo_base64)
+        
+        prompt = f"""Based on the user's photo and the following information, create a personalized daily diet plan:
+
+Age: {user.get('age')} years
+Height: {user.get('height')} cm
+Weight: {user.get('weight')} kg
+Medical Issues: {medical_issues}
+Dietary Preferences: {dietary_prefs}
+
+Please provide a complete daily meal plan with:
+1. Breakfast (with calories and nutritional info)
+2. Lunch (with calories and nutritional info)
+3. Dinner (with calories and nutritional info)
+4. 2 Healthy snacks
+5. Total daily calorie target
+
+Format the response as JSON with this structure:
+{{
+    "breakfast": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
+    "lunch": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
+    "dinner": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
+    "snacks": [{{"name": "...", "calories": 0, "description": "..."}}],
+    "total_calories": 0,
+    "recommendations": "..."
+}}
+"""
+        
+        message = UserMessage(text=prompt, file_contents=[image_content])
+        response = await chat.send_message(message)
+        
+        # Parse AI response
+        response_text = response.strip()
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+        
+        diet_data = json.loads(response_text)
+        
+        # Save to database
+        diet_plan = {
+            "user_id": user_id,
+            "plan_data": diet_data,
+            "created_at": datetime.utcnow()
+        }
+        result = await diet_plans_collection.insert_one(diet_plan)
+        
+        return {
+            "id": str(result.inserted_id),
+            "plan": diet_data
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating diet plan: {str(e)}")
+
+@app.get("/api/diet-plan/{user_id}")
+async def get_diet_plan(user_id: str):
+    """Get the latest diet plan for user"""
+    plan = await diet_plans_collection.find_one(
+        {"user_id": user_id},
+        sort=[("created_at", -1)]
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="No diet plan found")
+    return serialize_doc(plan)
+
+@app.post("/api/exercise-plan/{user_id}")
+async def generate_exercise_plan(user_id: str):
+    """Generate AI-powered exercise plan"""
+    user = await users_collection.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"exercise_{user_id}_{datetime.utcnow().timestamp()}",
+            system_message="You are a professional fitness trainer. Generate personalized exercise routines."
+        ).with_model("openai", "gpt-5.2")
+        
+        medical_issues = user.get("medical_issues", "None")
+        
+        prompt = f"""Create a personalized daily exercise routine for:
+
+Age: {user.get('age')} years
+Height: {user.get('height')} cm
+Weight: {user.get('weight')} kg
+Medical Issues: {medical_issues}
+
+Provide 5-7 exercises with:
+- Exercise name
+- Duration (in minutes)
+- Description of how to perform
+- YouTube search query for video demonstration
+- Calories burned (approximate)
+
+Format as JSON:
+{{
+    "exercises": [
+        {{
+            "name": "...",
+            "duration_minutes": 0,
+            "description": "...",
+            "video_search_query": "...",
+            "calories_burned": 0,
+            "difficulty": "beginner/intermediate/advanced"
+        }}
+    ],
+    "total_duration_minutes": 0,
+    "total_calories_burned": 0,
+    "recommendations": "..."
+}}
+"""
+        
+        message = UserMessage(text=prompt)
+        response = await chat.send_message(message)
+        
+        # Parse response
+        response_text = response.strip()
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+        
+        exercise_data = json.loads(response_text)
+        
+        # Add video URLs (using YouTube search)
+        for exercise in exercise_data.get("exercises", []):
+            search_query = exercise.get("video_search_query", exercise.get("name", ""))
+            exercise["video_url"] = f"https://www.youtube.com/results?search_query={search_query.replace(' ', '+')}"
+        
+        # Save to database
+        exercise_plan = {
+            "user_id": user_id,
+            "plan_data": exercise_data,
+            "created_at": datetime.utcnow()
+        }
+        result = await exercises_collection.insert_one(exercise_plan)
+        
+        return {
+            "id": str(result.inserted_id),
+            "plan": exercise_data
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating exercise plan: {str(e)}")
+
+@app.get("/api/exercise-plan/{user_id}")
+async def get_exercise_plan(user_id: str):
+    """Get the latest exercise plan for user"""
+    plan = await exercises_collection.find_one(
+        {"user_id": user_id},
+        sort=[("created_at", -1)]
+    )
+    if not plan:
+        raise HTTPException(status_code=404, detail="No exercise plan found")
+    return serialize_doc(plan)
+
+@app.post("/api/health-tracking/{user_id}/weight")
+async def log_weight(user_id: str, log: WeightLog):
+    """Log weight entry"""
+    result = await health_tracking_collection.update_one(
+        {"user_id": user_id},
+        {"$push": {"weight_logs": log.dict()}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "Weight logged successfully"}
+
+@app.post("/api/health-tracking/{user_id}/sleep")
+async def log_sleep(user_id: str, log: SleepLog):
+    """Log sleep entry"""
+    result = await health_tracking_collection.update_one(
+        {"user_id": user_id},
+        {"$push": {"sleep_logs": log.dict()}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "Sleep logged successfully"}
+
+@app.post("/api/health-tracking/{user_id}/exercise")
+async def log_exercise(user_id: str, log: ExerciseLog):
+    """Log exercise completion"""
+    result = await health_tracking_collection.update_one(
+        {"user_id": user_id},
+        {"$push": {"exercise_logs": log.dict()}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "Exercise logged successfully"}
+
+@app.get("/api/health-tracking/{user_id}")
+async def get_health_tracking(user_id: str):
+    """Get all health tracking data"""
+    tracking = await health_tracking_collection.find_one({"user_id": user_id})
+    if not tracking:
+        raise HTTPException(status_code=404, detail="No tracking data found")
+    return serialize_doc(tracking)
+
+@app.get("/api/reminders/{user_id}")
+async def get_reminders(user_id: str):
+    """Get all reminders for user"""
+    reminders = await reminders_collection.find({"user_id": user_id}).to_list(100)
+    return [serialize_doc(r) for r in reminders]
+
+@app.put("/api/reminders/{reminder_id}")
+async def update_reminder(reminder_id: str, reminder: ReminderModel):
+    """Update a reminder"""
+    result = await reminders_collection.update_one(
+        {"_id": ObjectId(reminder_id)},
+        {"$set": reminder.dict()}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return {"message": "Reminder updated successfully"}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8001)
