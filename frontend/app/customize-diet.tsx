@@ -34,6 +34,7 @@ export default function CustomizeDietScreen() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showTips, setShowTips] = useState(true);
   const [breakfast, setBreakfast] = useState<MealInfo>({
     name: '',
     calories: 0,
@@ -130,7 +131,7 @@ export default function CustomizeDietScreen() {
       
       <TextInput
         style={styles.input}
-        placeholder="Meal Name"
+        placeholder="Meal Name (e.g., Oatmeal with berries)"
         value={meal.name}
         onChangeText={(value) => updateMeal(mealType, 'name', value)}
         placeholderTextColor="#999"
@@ -138,7 +139,7 @@ export default function CustomizeDietScreen() {
       
       <TextInput
         style={[styles.input, styles.textArea]}
-        placeholder="Description"
+        placeholder="Description (e.g., Whole grain oats topped with fresh blueberries and honey)"
         value={meal.description}
         onChangeText={(value) => updateMeal(mealType, 'description', value)}
         multiline
@@ -151,7 +152,7 @@ export default function CustomizeDietScreen() {
           <Text style={styles.nutritionLabel}>Calories</Text>
           <TextInput
             style={styles.smallInput}
-            placeholder="0"
+            placeholder="350"
             value={meal.calories?.toString()}
             onChangeText={(value) => updateMeal(mealType, 'calories', parseInt(value) || 0)}
             keyboardType="numeric"
@@ -162,7 +163,7 @@ export default function CustomizeDietScreen() {
           <Text style={styles.nutritionLabel}>Protein (g)</Text>
           <TextInput
             style={styles.smallInput}
-            placeholder="0"
+            placeholder="15"
             value={meal.protein?.toString()}
             onChangeText={(value) => updateMeal(mealType, 'protein', parseInt(value) || 0)}
             keyboardType="numeric"
@@ -173,7 +174,7 @@ export default function CustomizeDietScreen() {
           <Text style={styles.nutritionLabel}>Carbs (g)</Text>
           <TextInput
             style={styles.smallInput}
-            placeholder="0"
+            placeholder="45"
             value={meal.carbs?.toString()}
             onChangeText={(value) => updateMeal(mealType, 'carbs', parseInt(value) || 0)}
             keyboardType="numeric"
@@ -205,6 +206,27 @@ export default function CustomizeDietScreen() {
       </LinearGradient>
 
       <ScrollView style={styles.content}>
+        {/* Helpful Tips */}
+        {showTips && (
+          <View style={styles.tipsCard}>
+            <View style={styles.tipsHeader}>
+              <Ionicons name="bulb" size={24} color="#FF9800" />
+              <Text style={styles.tipsTitle}>Nutrition Guide</Text>
+              <TouchableOpacity onPress={() => setShowTips(false)}>
+                <Ionicons name="close" size={20} color="#999" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.tipsText}>
+              <Text style={styles.tipsBold}>Daily Recommendations:{'\n'}</Text>
+              • Calories: 1,500-2,500 (varies by activity){'\n'}
+              • Protein: 50-150g (muscle building){'\n'}
+              • Carbs: 200-300g (energy){'\n\n'}
+              <Text style={styles.tipsBold}>Don't know what to enter?{'\n'}</Text>
+              Use the AI-generated values as a starting point, or tap "Regenerate Plan" on the Diet tab for new suggestions!
+            </Text>
+          </View>
+        )}
+
         {renderMealEditor('Breakfast', breakfast, 'breakfast', 'sunny')}
         {renderMealEditor('Lunch', lunch, 'lunch', 'restaurant')}
         {renderMealEditor('Dinner', dinner, 'dinner', 'moon')}
@@ -278,6 +300,35 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     padding: 20,
+  },
+  tipsCard: {
+    backgroundColor: '#FFF8E1',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#FFD54F',
+  },
+  tipsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  tipsTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#F57C00',
+    flex: 1,
+    marginLeft: 8,
+  },
+  tipsText: {
+    fontSize: 13,
+    color: '#666',
+    lineHeight: 20,
+  },
+  tipsBold: {
+    fontWeight: 'bold',
+    color: '#333',
   },
   mealCard: {
     backgroundColor: '#fff',
