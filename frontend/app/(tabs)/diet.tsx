@@ -11,7 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import Constants from 'expo-constants';
-import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
@@ -180,6 +180,14 @@ export default function DietScreen() {
             <Text style={styles.recommendationsText}>{dietPlan.recommendations}</Text>
           </View>
         )}
+
+        <TouchableOpacity
+          style={styles.customizeButton}
+          onPress={() => router.push('/customize-diet')}
+        >
+          <Ionicons name="create" size={20} color="#fff" />
+          <Text style={styles.customizeButtonText}>Customize Diet Plan</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.regenerateButton}
@@ -392,6 +400,23 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   generateButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginLeft: 8,
+  },
+  customizeButton: {
+    backgroundColor: '#2196F3',
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    elevation: 3,
+  },
+  customizeButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',

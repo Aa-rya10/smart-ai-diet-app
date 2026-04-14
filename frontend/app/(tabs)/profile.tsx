@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { registerForPushNotifications, scheduleReminderNotifications } from '../../../utils/notifications';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -33,7 +34,12 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     loadUserData();
+    setupNotifications();
   }, []);
+
+  const setupNotifications = async () => {
+    await registerForPushNotifications();
+  };
 
   const loadUserData = async () => {
     setLoading(true);
@@ -61,9 +67,13 @@ export default function ProfileScreen() {
         enabled: !reminder.enabled,
       });
       
-      setReminders(reminders.map(r => 
+      const updatedReminders = reminders.map(r => 
         r._id === reminder._id ? { ...r, enabled: !r.enabled } : r
-      ));
+      );
+      setReminders(updatedReminders);
+      
+      // Reschedule notifications with updated reminders
+      await scheduleReminderNotifications(updatedReminders);
     } catch (error) {
       Alert.alert('Error', 'Failed to update reminder');
     }

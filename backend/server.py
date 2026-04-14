@@ -224,6 +224,17 @@ async def get_diet_plan(user_id: str):
         raise HTTPException(status_code=404, detail="No diet plan found")
     return serialize_doc(plan)
 
+@app.put("/api/diet-plan/{plan_id}")
+async def update_diet_plan(plan_id: str, plan_data: dict):
+    """Update/customize diet plan"""
+    result = await diet_plans_collection.update_one(
+        {"_id": ObjectId(plan_id)},
+        {"$set": {"plan_data": plan_data}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Diet plan not found")
+    return {"message": "Diet plan updated successfully"}
+
 @app.post("/api/exercise-plan/{user_id}")
 async def generate_exercise_plan(user_id: str):
     """Generate AI-powered exercise plan"""
@@ -373,6 +384,22 @@ async def update_reminder(reminder_id: str, reminder: ReminderModel):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Reminder not found")
     return {"message": "Reminder updated successfully"}
+
+@app.post("/api/notifications/register")
+async def register_notification_token(data: dict):
+    """Register device push notification token"""
+    user_id = data.get("user_id")
+    token = data.get("token")
+    
+    if not user_id or not token:
+        raise HTTPException(status_code=400, detail="user_id and token required")
+    
+    # Store token with user
+    await users_collection.update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": {"notification_token": token}}
+    )
+    return {"message": "Token registered successfully"}
 
 if __name__ == "__main__":
     import uvicorn
