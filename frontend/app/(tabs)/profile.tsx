@@ -73,6 +73,36 @@ export default function ProfileScreen() {
     }
   };
 
+  const editReminderTime = (reminder: Reminder) => {
+    Alert.prompt(
+      'Edit Reminder Time',
+      `Enter new time for ${getReminderLabel(reminder.type)} (Format: HH:MM, e.g., 08:30)`,
+      async (newTime) => {
+        if (newTime && /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(newTime)) {
+          try {
+            await axios.put(`${API_URL}/api/reminders/${reminder._id}`, {
+              type: reminder.type,
+              time: newTime,
+              enabled: reminder.enabled,
+            });
+            
+            const updatedReminders = reminders.map(r =>
+              r._id === reminder._id ? { ...r, time: newTime } : r
+            );
+            setReminders(updatedReminders);
+            Alert.alert('Success', 'Reminder time updated!');
+          } catch (error) {
+            Alert.alert('Error', 'Failed to update reminder time');
+          }
+        } else {
+          Alert.alert('Invalid Time', 'Please enter time in HH:MM format (e.g., 08:30)');
+        }
+      },
+      'plain-text',
+      reminder.time
+    );
+  };
+
   const handleLogout = async () => {
     Alert.alert(
       'Logout',
@@ -129,6 +159,13 @@ export default function ProfileScreen() {
           )}
           <Text style={styles.userName}>{user?.name || 'User'}</Text>
           <Text style={styles.userEmail}>{user?.email}</Text>
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() => router.push('/edit-profile')}
+          >
+            <Ionicons name="create" size={16} color="#4CAF50" />
+            <Text style={styles.editButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
         </View>
       </LinearGradient>
 
@@ -184,12 +221,18 @@ export default function ProfileScreen() {
                 size={24}
                 color="#4CAF50"
               />
-              <View style={styles.reminderInfo}>
+              <TouchableOpacity 
+                style={styles.reminderInfo}
+                onPress={() => editReminderTime(reminder)}
+              >
                 <Text style={styles.reminderLabel}>
                   {getReminderLabel(reminder.type)}
                 </Text>
-                <Text style={styles.reminderTime}>{reminder.time}</Text>
-              </View>
+                <View style={styles.timeContainer}>
+                  <Text style={styles.reminderTime}>{reminder.time}</Text>
+                  <Ionicons name="create-outline" size={14} color="#999" style={styles.editIcon} />
+                </View>
+              </TouchableOpacity>
               <Switch
                 value={reminder.enabled}
                 onValueChange={() => toggleReminder(reminder)}
@@ -247,6 +290,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#fff',
     opacity: 0.9,
+  },
+  editButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginTop: 16,
+  },
+  editButtonText: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
   },
   content: {
     padding: 24,
@@ -323,6 +381,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#666',
     marginTop: 2,
+  },
+  timeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  editIcon: {
+    marginLeft: 6,
   },
   logoutButton: {
     backgroundColor: '#fff',
