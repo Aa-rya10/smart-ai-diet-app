@@ -231,11 +231,13 @@ export default function ExerciseScreen() {
               </View>
               {exercise.video_url && (
                 <TouchableOpacity
-                  style={styles.videoButton}
+                  style={styles.playButton}
                   onPress={() => openVideo(exercise)}
                 >
-                  <Ionicons name="play-circle" size={20} color="#4CAF50" />
-                  <Text style={styles.videoButtonText}>Watch Tutorial</Text>
+                  <View style={styles.playIconContainer}>
+                    <Ionicons name="play" size={24} color="#fff" />
+                  </View>
+                  <Text style={styles.playButtonText}>Watch Video Tutorial</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -416,6 +418,35 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#666',
     marginLeft: 4,
+  },
+  playButton: {
+    backgroundColor: '#FF5722',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 30,
+    marginTop: 16,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  playIconContainer: {
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    borderRadius: 20,
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  playButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
   videoButton: {
     flexDirection: 'row',
