@@ -29,6 +29,10 @@ export default function Index() {
     router.push('/onboarding');
   };
 
+  const handleLogin = () => {
+    router.push('/login');
+  };
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -49,7 +53,10 @@ export default function Index() {
           Get personalized diet plans, exercise routines, and track your health journey with AI-powered insights.
         </Text>
         <TouchableOpacity style={styles.button} onPress={handleGetStarted}>
-          <Text style={styles.buttonText}>Get Started</Text>
+          <Text style={styles.buttonText}>Sign Up</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.buttonSecondary} onPress={handleLogin}>
+          <Text style={styles.buttonSecondaryText}>Login</Text>
         </TouchableOpacity>
       </View>
     </LinearGradient>
@@ -103,9 +110,23 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
+    marginBottom: 16,
   },
   buttonText: {
     color: '#4CAF50',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  buttonSecondary: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 48,
+    paddingVertical: 16,
+    borderRadius: 30,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  buttonSecondaryText: {
+    color: '#fff',
     fontSize: 18,
     fontWeight: 'bold',
   },

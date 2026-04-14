@@ -33,6 +33,7 @@ export default function Onboarding() {
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [age, setAge] = useState('');
   const [height, setHeight] = useState('');
   const [weight, setWeight] = useState('');
@@ -91,8 +92,12 @@ export default function Onboarding() {
   };
 
   const handleNext = () => {
-    if (step === 1 && (!name || !email)) {
+    if (step === 1 && (!name || !email || !password)) {
       Alert.alert('Error', 'Please fill in all fields');
+      return;
+    }
+    if (step === 1 && password.length < 6) {
+      Alert.alert('Error', 'Password must be at least 6 characters');
       return;
     }
     if (step === 2 && !photo) {
@@ -121,6 +126,7 @@ export default function Onboarding() {
       const userData = {
         name,
         email,
+        password,
         photo,
         age: parseInt(age),
         height: parseFloat(height),
@@ -179,6 +185,14 @@ export default function Onboarding() {
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
+              placeholderTextColor="#999"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
               placeholderTextColor="#999"
             />
           </View>

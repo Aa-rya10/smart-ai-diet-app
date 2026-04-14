@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 import base64
 import json
+import bcrypt
 
 # Load environment variables
 load_dotenv()
@@ -50,12 +51,17 @@ def serialize_doc(doc):
 class UserProfile(BaseModel):
     name: str
     email: str
+    password: str  # Added password field
     photo: str  # base64 encoded
     age: int
     height: float  # in cm
     weight: float  # in kg
     medical_issues: Optional[str] = ""
     dietary_preferences: List[str] = []
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 class WeightLog(BaseModel):
     date: str
@@ -84,13 +90,17 @@ async def health_check():
 @app.post("/api/users")
 async def create_user(user: UserProfile):
     """Create a new user profile"""
-    user_dict = user.dict()
-    user_dict["created_at"] = datetime.utcnow()
-    
     # Check if user already exists
     existing_user = await users_collection.find_one({"email": user.email})
     if existing_user:
         raise HTTPException(status_code=400, detail="User already exists")
+    
+    # Hash the password
+    hashed_password = bcrypt.hashpw(user.password.encode('utf-8'), bcrypt.gensalt())
+    
+    user_dict = user.dict()
+    user_dict["password"] = hashed_password.decode('utf-8')  # Store hashed password
+    user_dict["created_at"] = datetime.utcnow()
     
     result = await users_collection.insert_one(user_dict)
     
@@ -114,6 +124,25 @@ async def create_user(user: UserProfile):
     await health_tracking_collection.insert_one(health_tracking)
     
     return {"id": str(result.inserted_id), "message": "User created successfully"}
+
+@app.post("/api/login")
+async def login(credentials: LoginRequest):
+    """Login user with email and password"""
+    user = await users_collection.find_one({"email": credentials.email})
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    # Verify password
+    if not bcrypt.checkpw(credentials.password.encode('utf-8'), user["password"].encode('utf-8')):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    return {
+        "id": str(user["_id"]),
+        "name": user["name"],
+        "email": user["email"],
+        "message": "Login successful"
+    }
 
 @app.get("/api/users/{user_id}")
 async def get_user(user_id: str):
