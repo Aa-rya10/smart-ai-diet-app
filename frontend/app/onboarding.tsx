@@ -138,7 +138,22 @@ export default function Onboarding() {
         ]);
       }
     } catch (error: any) {
-      Alert.alert('Error', error.response?.data?.detail || 'Failed to create profile');
+      if (error.response?.data?.detail === 'User already exists') {
+        // Try to find and login existing user
+        try {
+          const existingUsers = await axios.get(`${API_URL}/api/users`);
+          // For now, just show a better message
+          Alert.alert(
+            'Account Exists',
+            'An account with this email already exists. Please use a different email or contact support.',
+            [{ text: 'OK' }]
+          );
+        } catch (err) {
+          Alert.alert('Error', 'User already exists. Please use a different email.');
+        }
+      } else {
+        Alert.alert('Error', error.response?.data?.detail || 'Failed to create profile');
+      }
     } finally {
       setLoading(false);
     }
