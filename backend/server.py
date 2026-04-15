@@ -430,6 +430,55 @@ async def register_notification_token(data: dict):
     )
     return {"message": "Token registered successfully"}
 
+@app.post("/api/nutrition-lookup")
+async def nutrition_lookup(data: dict):
+    """Get nutrition information for any dish using AI"""
+    dish_name = data.get("dish_name")
+    user_id = data.get("user_id")
+    
+    if not dish_name:
+        raise HTTPException(status_code=400, detail="dish_name required")
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"nutrition_{user_id}_{datetime.utcnow().timestamp()}",
+            system_message="You are a nutrition expert. Provide accurate nutritional information for dishes."
+        ).with_model("openai", "gpt-5.2")
+        
+        prompt = f"""Provide nutritional information for the dish: "{dish_name}"
+
+Please provide:
+1. A brief description or recipe (2-3 sentences)
+2. Approximate calories per serving
+3. Protein in grams
+4. Carbohydrates in grams
+
+Format as JSON:
+{{
+    "description": "Brief description/recipe",
+    "calories": 0,
+    "protein": 0,
+    "carbs": 0
+}}"""
+        
+        message = UserMessage(text=prompt)
+        response = await chat.send_message(message)
+        
+        # Parse response
+        response_text = response.strip()
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        response_text = response_text.strip()
+        
+        nutrition_data = json.loads(response_text)
+        return nutrition_data
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error looking up nutrition: {str(e)}")
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8001)

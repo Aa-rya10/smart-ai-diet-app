@@ -122,6 +122,44 @@ export default function CustomizeDietScreen() {
     setter({ ...current, [field]: value });
   };
 
+  const aiLookupNutrition = async (mealType: 'breakfast' | 'lunch' | 'dinner') => {
+    const currentMeal = mealType === 'breakfast' ? breakfast : mealType === 'lunch' ? lunch : dinner;
+    
+    if (!currentMeal.name || currentMeal.name.trim() === '') {
+      Alert.alert('Error', 'Please enter a dish name first');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const userId = await AsyncStorage.getItem('userId');
+      
+      // Call AI to get nutrition info
+      const response = await axios.post(`${API_URL}/api/nutrition-lookup`, {
+        user_id: userId,
+        dish_name: currentMeal.name,
+      });
+
+      const nutritionData = response.data;
+      
+      // Update the meal with AI data
+      const setter = mealType === 'breakfast' ? setBreakfast : mealType === 'lunch' ? setLunch : setDinner;
+      setter({
+        name: currentMeal.name,
+        description: nutritionData.description || nutritionData.recipe || '',
+        calories: nutritionData.calories || 0,
+        protein: nutritionData.protein || 0,
+        carbs: nutritionData.carbs || 0,
+      });
+
+      Alert.alert('Success', `Nutrition info for "${currentMeal.name}" has been added!`);
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.detail || 'Failed to lookup nutrition info');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const renderMealEditor = (title: string, meal: MealInfo, mealType: 'breakfast' | 'lunch' | 'dinner', icon: string) => (
     <View style={styles.mealCard}>
       <View style={styles.mealHeader}>
@@ -129,13 +167,22 @@ export default function CustomizeDietScreen() {
         <Text style={styles.mealTitle}>{title}</Text>
       </View>
       
-      <TextInput
-        style={styles.input}
-        placeholder="Meal Name (e.g., Oatmeal with berries)"
-        value={meal.name}
-        onChangeText={(value) => updateMeal(mealType, 'name', value)}
-        placeholderTextColor="#999"
-      />
+      <View style={styles.nameInputContainer}>
+        <TextInput
+          style={[styles.input, styles.nameInput]}
+          placeholder="Meal Name (e.g., Oatmeal with berries)"
+          value={meal.name}
+          onChangeText={(value) => updateMeal(mealType, 'name', value)}
+          placeholderTextColor="#999"
+        />
+        <TouchableOpacity
+          style={styles.aiLookupButton}
+          onPress={() => aiLookupNutrition(mealType)}
+        >
+          <Ionicons name="sparkles" size={18} color="#fff" />
+          <Text style={styles.aiLookupText}>Get Info</Text>
+        </TouchableOpacity>
+      </View>
       
       <TextInput
         style={[styles.input, styles.textArea]}
@@ -351,6 +398,30 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#333',
     marginLeft: 12,
+  },
+  nameInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  nameInput: {
+    flex: 1,
+    marginBottom: 0,
+    marginRight: 8,
+  },
+  aiLookupButton: {
+    backgroundColor: '#9C27B0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+  },
+  aiLookupText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginLeft: 4,
   },
   input: {
     backgroundColor: '#f5f5f5',
