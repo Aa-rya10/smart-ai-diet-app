@@ -109,11 +109,14 @@ export default function ProfileScreen() {
     if (Platform.OS === 'web') {
       if (window.confirm('Are you sure you want to logout?')) {
         try {
-          await AsyncStorage.clear(); // Clear all data
-          // Force reload to clear state
-          window.location.href = '/';
+          // Clear all AsyncStorage
+          await AsyncStorage.clear();
+          // Force complete page reload to reset all state
+          window.location.replace('/');
         } catch (error) {
           console.error('Logout error:', error);
+          // Fallback: just reload anyway
+          window.location.replace('/');
         }
       }
     } else {
