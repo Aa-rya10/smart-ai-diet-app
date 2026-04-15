@@ -39,6 +39,9 @@ export default function ExerciseScreen() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [completedExercises, setCompletedExercises] = useState<Set<number>>(new Set());
+  const [activeTimer, setActiveTimer] = useState<number | null>(null);
+  const [timeRemaining, setTimeRemaining] = useState<number>(0);
+  const [timerInterval, setTimerInterval] = useState<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     loadExercisePlan();
@@ -100,6 +103,53 @@ export default function ExerciseScreen() {
       }
     }
     setCompletedExercises(newCompleted);
+  };
+
+  const startTimer = (index: number, durationMinutes: number) => {
+    // Clear any existing timer
+    if (timerInterval) {
+      clearInterval(timerInterval);
+    }
+    
+    // Set new timer
+    setActiveTimer(index);
+    setTimeRemaining(durationMinutes * 60); // Convert to seconds
+    
+    const interval = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          setActiveTimer(null);
+          Alert.alert('Time\'s Up!', 'Exercise completed! Great job! 💪');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    
+    setTimerInterval(interval);
+  };
+
+  const pauseTimer = () => {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      setTimerInterval(null);
+    }
+  };
+
+  const stopTimer = () => {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+    }
+    setActiveTimer(null);
+    setTimeRemaining(0);
+    setTimerInterval(null);
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   const openVideo = (exercise: Exercise) => {
@@ -229,6 +279,42 @@ export default function ExerciseScreen() {
                   </Text>
                 </View>
               </View>
+              
+              {/* Timer Section */}
+              {activeTimer === index ? (
+                <View style={styles.timerSection}>
+                  <Text style={styles.timerText}>{formatTime(timeRemaining)}</Text>
+                  <View style={styles.timerButtons}>
+                    {timerInterval ? (
+                      <TouchableOpacity style={styles.timerButton} onPress={pauseTimer}>
+                        <Ionicons name="pause" size={20} color="#fff" />
+                        <Text style={styles.timerButtonText}>Pause</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity 
+                        style={styles.timerButton} 
+                        onPress={() => startTimer(index, exercise.duration_minutes)}
+                      >
+                        <Ionicons name="play" size={20} color="#fff" />
+                        <Text style={styles.timerButtonText}>Resume</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={[styles.timerButton, styles.stopButton]} onPress={stopTimer}>
+                      <Ionicons name="stop" size={20} color="#fff" />
+                      <Text style={styles.timerButtonText}>Stop</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.startTimerButton}
+                  onPress={() => startTimer(index, exercise.duration_minutes)}
+                >
+                  <Ionicons name="timer" size={24} color="#fff" />
+                  <Text style={styles.startTimerText}>Start {exercise.duration_minutes} Min Timer</Text>
+                </TouchableOpacity>
+              )}
+              
               {exercise.video_url && (
                 <TouchableOpacity
                   style={styles.playButton}
@@ -447,6 +533,58 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  startTimerButton: {
+    backgroundColor: '#2196F3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 30,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  startTimerText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: 'bold',
+    marginLeft: 8,
+  },
+  timerSection: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 12,
+    marginBottom: 8,
+    alignItems: 'center',
+  },
+  timerText: {
+    fontSize: 36,
+    fontWeight: 'bold',
+    color: '#2196F3',
+    marginBottom: 12,
+  },
+  timerButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  timerButton: {
+    backgroundColor: '#2196F3',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  stopButton: {
+    backgroundColor: '#F44336',
+  },
+  timerButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
   },
   videoButton: {
     flexDirection: 'row',
