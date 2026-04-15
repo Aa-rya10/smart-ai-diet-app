@@ -155,6 +155,16 @@ export default function DietScreen() {
       </LinearGradient>
 
       <View style={styles.content}>
+        {dietPlan.body_analysis && (
+          <View style={styles.bodyAnalysisCard}>
+            <View style={styles.bodyAnalysisHeader}>
+              <Ionicons name="body" size={24} color="#2196F3" />
+              <Text style={styles.bodyAnalysisTitle}>Body Type Analysis</Text>
+            </View>
+            <Text style={styles.bodyAnalysisText}>{dietPlan.body_analysis}</Text>
+          </View>
+        )}
+        
         {renderMeal('Breakfast', dietPlan.breakfast, 'sunny')}
         {renderMeal('Lunch', dietPlan.lunch, 'restaurant')}
         {renderMeal('Dinner', dietPlan.dinner, 'moon')}
@@ -279,6 +289,30 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
+  },
+  bodyAnalysisCard: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#2196F3',
+  },
+  bodyAnalysisHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  bodyAnalysisTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2196F3',
+    marginLeft: 12,
+  },
+  bodyAnalysisText: {
+    fontSize: 15,
+    color: '#333',
+    lineHeight: 22,
   },
   mealCard: {
     backgroundColor: '#fff',

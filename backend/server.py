@@ -188,15 +188,28 @@ async def generate_diet_plan(user_id: str):
         
         image_content = ImageContent(image_base64=user_photo_base64)
         
-        prompt = f"""Based on the user's photo and the following information, create a personalized daily diet plan:
+        prompt = f"""ANALYZE the user's photo carefully to assess their body type and composition.
 
+User Information:
 Age: {user.get('age')} years
 Height: {user.get('height')} cm
 Weight: {user.get('weight')} kg
 Medical Issues: {medical_issues}
 Dietary Preferences: {dietary_prefs}
 
-Please provide a complete daily meal plan with:
+IMPORTANT: First analyze the photo to determine:
+1. Body type (ectomorph/mesomorph/endomorph or lean/athletic/average/heavy)
+2. Approximate body composition
+3. Areas that may need focus
+
+Based on your VISUAL ANALYSIS of the photo AND the above data, create a personalized daily diet plan.
+
+Include in your recommendations:
+- What you observed from the photo (body type, composition)
+- How the diet plan addresses their specific body type
+- Calorie and macro targets appropriate for their physique
+
+Provide a complete daily meal plan with:
 1. Breakfast (with calories and nutritional info)
 2. Lunch (with calories and nutritional info)
 3. Dinner (with calories and nutritional info)
@@ -205,12 +218,13 @@ Please provide a complete daily meal plan with:
 
 Format the response as JSON with this structure:
 {{
+    "body_analysis": "Brief analysis of body type from photo (2-3 sentences)",
     "breakfast": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
     "lunch": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
     "dinner": {{"name": "...", "calories": 0, "protein": 0, "carbs": 0, "description": "..."}},
     "snacks": [{{"name": "...", "calories": 0, "description": "..."}}],
     "total_calories": 0,
-    "recommendations": "..."
+    "recommendations": "Include body type info and how diet supports their goals based on photo analysis"
 }}
 """
         
