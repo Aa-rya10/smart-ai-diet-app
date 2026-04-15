@@ -108,8 +108,13 @@ export default function ProfileScreen() {
     // Use window.confirm for web browsers (works better than Alert.alert)
     if (Platform.OS === 'web') {
       if (window.confirm('Are you sure you want to logout?')) {
-        await AsyncStorage.removeItem('userId');
-        router.replace('/');
+        try {
+          await AsyncStorage.clear(); // Clear all data
+          // Force reload to clear state
+          window.location.href = '/';
+        } catch (error) {
+          console.error('Logout error:', error);
+        }
       }
     } else {
       Alert.alert(
@@ -121,7 +126,7 @@ export default function ProfileScreen() {
             text: 'Logout',
             style: 'destructive',
             onPress: async () => {
-              await AsyncStorage.removeItem('userId');
+              await AsyncStorage.clear();
               router.replace('/');
             },
           },
