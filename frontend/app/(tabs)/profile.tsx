@@ -141,10 +141,7 @@ export default function ProfileScreen() {
               // Clear in-memory state first so tabs don't flash stale data
               setUser(null);
               setReminders([]);
-              // Pop any pushed routes then go to the welcome screen
-              try {
-                router.dismissAll?.();
-              } catch {}
+              // Navigate back to the welcome screen
               router.replace('/');
             },
           },
