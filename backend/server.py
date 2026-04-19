@@ -64,6 +64,7 @@ diet_plans_collection = db["diet_plans"]
 exercises_collection = db["exercises"]
 health_tracking_collection = db["health_tracking"]
 reminders_collection = db["reminders"]
+feedback_collection = db["feedback"]
 
 # Helper function to convert ObjectId to string
 def serialize_doc(doc):
@@ -770,6 +771,77 @@ Format as JSON:
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error looking up nutrition: {str(e)}")
+
+
+# ============================
+# FEEDBACK / REVIEWS ENDPOINTS
+# ============================
+
+@app.post("/api/feedback")
+async def create_feedback(data: dict):
+    """Submit user feedback / rating for the app.
+
+    Body: { user_id?: str, name?: str, rating: int (1-5), comment: str }
+    """
+    rating = data.get("rating")
+    comment = (data.get("comment") or "").strip()
+    name = (data.get("name") or "").strip()
+    user_id = data.get("user_id")
+
+    if rating is None or not isinstance(rating, int) or not (1 <= rating <= 5):
+        raise HTTPException(status_code=400, detail="rating must be an integer 1..5")
+    if not comment:
+        raise HTTPException(status_code=400, detail="comment is required")
+
+    # If we have user_id but no name, fetch the user's name
+    user_photo = None
+    if user_id and not name:
+        try:
+            user = await users_collection.find_one({"_id": ObjectId(user_id)})
+            if user:
+                name = user.get("name", "User")
+                user_photo = user.get("photo")
+        except Exception:
+            name = "User"
+
+    if not name:
+        name = "Anonymous"
+
+    doc = {
+        "user_id": user_id,
+        "name": name,
+        "user_photo": user_photo,
+        "rating": rating,
+        "comment": comment,
+        "created_at": datetime.utcnow(),
+    }
+    result = await feedback_collection.insert_one(doc)
+    doc["_id"] = str(result.inserted_id)
+    doc["created_at"] = doc["created_at"].isoformat()
+    return doc
+
+
+@app.get("/api/feedback")
+async def list_feedback(limit: int = 50):
+    """Return all public feedback, newest first."""
+    cursor = feedback_collection.find({}).sort("created_at", -1).limit(limit)
+    items = []
+    async for doc in cursor:
+        doc["_id"] = str(doc["_id"])
+        if isinstance(doc.get("created_at"), datetime):
+            doc["created_at"] = doc["created_at"].isoformat()
+        items.append(doc)
+
+    # Aggregate stats
+    count = await feedback_collection.count_documents({})
+    avg = 0.0
+    if count > 0:
+        pipeline = [{"$group": {"_id": None, "avg": {"$avg": "$rating"}}}]
+        async for r in feedback_collection.aggregate(pipeline):
+            avg = round(r["avg"], 2)
+
+    return {"items": items, "total": count, "average_rating": avg}
+
 
 if __name__ == "__main__":
     import uvicorn

@@ -48,7 +48,18 @@ export default function ProfileScreen() {
       const userId = await AsyncStorage.getItem('userId');
       if (userId) {
         const userResponse = await axios.get(`${API_URL}/api/users/${userId}`);
-        setUser(userResponse.data);
+        const userData = userResponse.data;
+
+        // Sync profile weight with most-recent logged weight (same as dashboard)
+        try {
+          const healthResponse = await axios.get(`${API_URL}/api/health-tracking/${userId}`);
+          const weightLogs = healthResponse.data?.weight_logs || [];
+          if (weightLogs.length > 0) {
+            userData.weight = weightLogs[weightLogs.length - 1].weight;
+          }
+        } catch {}
+
+        setUser(userData);
 
         const remindersResponse = await axios.get(`${API_URL}/api/reminders/${userId}`);
         setReminders(remindersResponse.data);
@@ -272,6 +283,16 @@ export default function ProfileScreen() {
           ))}
         </View>
 
+        {/* Feedback button */}
+        <TouchableOpacity
+          style={styles.feedbackButton}
+          onPress={() => router.push('/feedback')}
+        >
+          <Ionicons name="star" size={20} color="#FFB300" />
+          <Text style={styles.feedbackButtonText}>Feedback & Reviews</Text>
+          <Ionicons name="chevron-forward" size={20} color="#999" style={{ marginLeft: 'auto' }} />
+        </TouchableOpacity>
+
         {/* Logout Button */}
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
           <Ionicons name="log-out" size={20} color="#F44336" />
@@ -435,5 +456,24 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginLeft: 8,
+  },
+  feedbackButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+  },
+  feedbackButtonText: {
+    color: '#333',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 10,
   },
 });

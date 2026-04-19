@@ -1,11 +1,39 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
+import { Tabs, router, useFocusEffect } from 'expo-router';
+import React, { useState, useCallback } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Auth guard: if no userId is stored (e.g., after logout) send the user
+  // back to the welcome screen so they can't see stale tab content.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      (async () => {
+        const userId = await AsyncStorage.getItem('userId');
+        if (!userId) {
+          router.replace('/');
+          return;
+        }
+        if (active) setAuthChecked(true);
+      })();
+      return () => { active = false; };
+    }, [])
+  );
+
+  if (!authChecked) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' }}>
+        <ActivityIndicator size="large" color="#4CAF50" />
+      </View>
+    );
+  }
+
   return (
     <Tabs
       screenOptions={{

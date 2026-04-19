@@ -9,6 +9,7 @@ export default function RootLayout() {
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="customize-diet" />
       <Stack.Screen name="edit-profile" />
+      <Stack.Screen name="feedback" />
       <Stack.Screen name="(tabs)" />
     </Stack>
   );
