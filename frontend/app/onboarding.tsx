@@ -240,16 +240,33 @@ export default function Onboarding() {
       }
     } catch (error: any) {
       if (error.response?.data?.detail === 'User already exists') {
+        // Automatically try to log in with the provided credentials
+        try {
+          const loginRes = await axios.post(`${API_URL}/api/login`, { email, password });
+          if (loginRes.data?.id) {
+            await AsyncStorage.setItem('userId', loginRes.data.id);
+            Alert.alert('Welcome back!', 'You already have an account — logged in successfully.', [
+              { text: 'OK', onPress: () => router.replace('/(tabs)') },
+            ]);
+            return;
+          }
+        } catch {
+          // login failed → wrong password for existing account
+        }
         Alert.alert(
           'Account Exists',
-          'An account with this email already exists. Please use a different email or log in.',
-          [{ text: 'OK' }]
+          'An account with this email already exists. Please use a different email or go to the Login screen.',
+          [
+            { text: 'OK' },
+            { text: 'Go to Login', onPress: () => router.replace('/login') },
+          ]
         );
       } else {
         Alert.alert('Error', error.response?.data?.detail || 'Failed to create profile');
       }
     } finally {
       setLoading(false);
+      setAnalyzingReport(false);
     }
   };
 
