@@ -15,6 +15,7 @@ import {
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import axios from 'axios';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +32,8 @@ export default function EditProfileScreen() {
   const [weight, setWeight] = useState('');
   const [medicalIssues, setMedicalIssues] = useState('');
   const [photo, setPhoto] = useState('');
+  const [medicalAnalysis, setMedicalAnalysis] = useState<any>(null);
+  const [uploadingReport, setUploadingReport] = useState(false);
 
   useEffect(() => {
     loadUserData();
@@ -49,6 +52,7 @@ export default function EditProfileScreen() {
         setWeight(user.weight?.toString() || '');
         setMedicalIssues(user.medical_issues || '');
         setPhoto(user.photo || '');
+        setMedicalAnalysis(user.medical_analysis || null);
       }
     } catch (error) {
       console.error('Error loading user:', error);
@@ -84,6 +88,87 @@ export default function EditProfileScreen() {
     }
   };
 
+  const uriToBase64 = async (uri: string): Promise<string> => {
+    const res = await fetch(uri);
+    const blob = await res.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUrl = reader.result as string;
+        resolve(dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  const uploadAndAnalyzeMedicalReport = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+      const asset = result.assets[0];
+
+      setUploadingReport(true);
+      const userId = await AsyncStorage.getItem('userId');
+      if (!userId) {
+        Alert.alert('Error', 'Please log in again');
+        return;
+      }
+
+      const b64 = await uriToBase64(asset.uri);
+      const isPdf =
+        (asset.mimeType || '').toLowerCase().includes('pdf') ||
+        (asset.name || '').toLowerCase().endsWith('.pdf');
+
+      let response;
+      if (isPdf) {
+        response = await axios.post(`${API_URL}/api/analyze-medical-report-pdf`, {
+          user_id: userId,
+          pdf_base64: b64,
+          file_name: asset.name || 'medical_report.pdf',
+        });
+      } else {
+        response = await axios.post(`${API_URL}/api/analyze-medical-report`, {
+          user_id: userId,
+          report_image: b64,
+        });
+      }
+
+      setMedicalAnalysis(response.data);
+      Alert.alert(
+        'Report Analyzed',
+        'Your medical report has been analyzed. Regenerate your diet and exercise plans to get personalized warnings.'
+      );
+    } catch (e: any) {
+      Alert.alert(
+        'Error',
+        e.response?.data?.detail || e.message || 'Failed to analyze medical report'
+      );
+    } finally {
+      setUploadingReport(false);
+    }
+  };
+
+  const clearMedicalAnalysis = async () => {
+    try {
+      const userId = await AsyncStorage.getItem('userId');
+      if (!userId) return;
+      await axios.put(`${API_URL}/api/users/${userId}`, {
+        medical_analysis: null,
+        medical_report: null,
+        medical_report_type: null,
+      });
+      setMedicalAnalysis(null);
+      Alert.alert('Removed', 'Medical report analysis cleared.');
+    } catch (e) {
+      Alert.alert('Error', 'Failed to clear analysis');
+    }
+  };
+
   const handleSave = async () => {
     if (!name || !age || !height || !weight) {
       Alert.alert('Error', 'Please fill in all required fields');
@@ -95,11 +180,7 @@ export default function EditProfileScreen() {
       const userId = await AsyncStorage.getItem('userId');
       if (!userId) return;
 
-      // Get current user data to preserve password and other fields
-      const currentUser = await axios.get(`${API_URL}/api/users/${userId}`);
-      
-      const userData = {
-        ...currentUser.data,
+      const userData: any = {
         name,
         age: parseInt(age),
         height: parseFloat(height),
@@ -205,6 +286,74 @@ export default function EditProfileScreen() {
             numberOfLines={3}
             placeholderTextColor="#999"
           />
+
+          {/* Medical Report Section */}
+          <View style={styles.reportSection}>
+            <View style={styles.reportHeaderRow}>
+              <Ionicons name="document-attach" size={20} color="#4CAF50" />
+              <Text style={styles.reportHeaderText}>Medical Report Analysis</Text>
+            </View>
+            <Text style={styles.reportHelp}>
+              Upload a blood test, prescription, or doctor's report (Image or PDF). Our AI will extract health findings and add personalized warnings to your Diet & Exercise plans.
+            </Text>
+
+            {medicalAnalysis ? (
+              <View style={styles.analysisCard}>
+                <View style={styles.analysisHeaderRow}>
+                  <Ionicons name="checkmark-circle" size={18} color="#4CAF50" />
+                  <Text style={styles.analysisHeaderText}>Report Analyzed</Text>
+                </View>
+                {!!medicalAnalysis.recommendations && (
+                  <Text style={styles.analysisText} numberOfLines={4}>
+                    {medicalAnalysis.recommendations}
+                  </Text>
+                )}
+                {Array.isArray(medicalAnalysis.warnings) && medicalAnalysis.warnings.length > 0 && (
+                  <View style={{ marginTop: 8 }}>
+                    <Text style={styles.analysisSubTitle}>Warnings:</Text>
+                    {medicalAnalysis.warnings.slice(0, 4).map((w: string, i: number) => (
+                      <Text key={i} style={styles.analysisBullet}>• {w}</Text>
+                    ))}
+                  </View>
+                )}
+                <View style={styles.reportActionRow}>
+                  <TouchableOpacity
+                    style={styles.reportActionBtn}
+                    onPress={uploadAndAnalyzeMedicalReport}
+                    disabled={uploadingReport}
+                  >
+                    <Ionicons name="refresh" size={16} color="#4CAF50" />
+                    <Text style={styles.reportActionText}>Replace Report</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.reportActionBtn, { borderColor: '#F44336' }]}
+                    onPress={clearMedicalAnalysis}
+                    disabled={uploadingReport}
+                  >
+                    <Ionicons name="trash" size={16} color="#F44336" />
+                    <Text style={[styles.reportActionText, { color: '#F44336' }]}>
+                      Remove
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.uploadReportButton}
+                onPress={uploadAndAnalyzeMedicalReport}
+                disabled={uploadingReport}
+              >
+                {uploadingReport ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <>
+                    <Ionicons name="cloud-upload" size={20} color="#fff" />
+                    <Text style={styles.uploadReportText}>Upload & Analyze Report</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
 
           <TouchableOpacity
             style={styles.saveButton}
@@ -332,5 +481,101 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginLeft: 8,
+  },
+  reportSection: {
+    marginTop: 24,
+    padding: 16,
+    backgroundColor: '#F1F8E9',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+  },
+  reportHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  reportHeaderText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#2E7D32',
+    marginLeft: 8,
+  },
+  reportHelp: {
+    fontSize: 13,
+    color: '#555',
+    lineHeight: 19,
+    marginBottom: 12,
+  },
+  uploadReportButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#4CAF50',
+    paddingVertical: 14,
+    borderRadius: 24,
+    gap: 8,
+  },
+  uploadReportText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  analysisCard: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+  },
+  analysisHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  analysisHeaderText: {
+    marginLeft: 6,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2E7D32',
+  },
+  analysisText: {
+    fontSize: 13,
+    color: '#333',
+    lineHeight: 18,
+  },
+  analysisSubTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E65100',
+    marginBottom: 4,
+  },
+  analysisBullet: {
+    fontSize: 13,
+    color: '#444',
+    lineHeight: 18,
+  },
+  reportActionRow: {
+    flexDirection: 'row',
+    marginTop: 10,
+    gap: 10,
+  },
+  reportActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+    backgroundColor: '#fff',
+  },
+  reportActionText: {
+    color: '#4CAF50',
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 4,
   },
 });

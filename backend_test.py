@@ -1,348 +1,330 @@
-#!/usr/bin/env python3
 """
-Smart Diet App Backend API Testing
-Tests all backend endpoints with realistic data
+Backend API tests for Smart Diet App.
+Focuses on tasks in test_result.md current_focus:
+- AI Diet Plan Generation (gemini-2.5-pro with medical context + warnings)
+- AI Exercise Plan Generation (gemini-2.5-pro with medical context + warnings)
+- Medical Report Analysis (image + PDF)
+- AI Coach Chat
+- User Update Endpoint (flexible dict; preserves medical_analysis)
 """
+import base64
+import io
+import sys
+import time
+from pathlib import Path
 
 import requests
-import json
-import base64
-from datetime import datetime
-import sys
+from PIL import Image, ImageDraw
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
 
-# API Configuration
-API_BASE_URL = "https://ai-diet-coach-10.preview.emergentagent.com/api"
+# Load backend URL from frontend/.env (Expo app uses EXPO_PUBLIC_BACKEND_URL)
+FRONTEND_ENV = Path("/app/frontend/.env")
+BACKEND_URL = None
+for line in FRONTEND_ENV.read_text().splitlines():
+    if line.startswith("EXPO_PUBLIC_BACKEND_URL="):
+        BACKEND_URL = line.split("=", 1)[1].strip().strip('"')
+        break
+    if line.startswith("REACT_APP_BACKEND_URL="):
+        BACKEND_URL = line.split("=", 1)[1].strip().strip('"')
+        break
 
-# Test data
-TEST_USER_DATA = {
-    "name": "Sarah Johnson",
-    "email": "sarah.johnson@example.com", 
-    "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-    "age": 28,
-    "height": 175.0,
-    "weight": 70.0,
-    "medical_issues": "None",
-    "dietary_preferences": ["Vegetarian", "Gluten-Free"]
+if not BACKEND_URL:
+    print("ERROR: backend URL not found")
+    sys.exit(1)
+
+API = BACKEND_URL.rstrip("/") + "/api"
+print(f"Using backend URL: {API}")
+
+results = []  # list of (name, passed, detail)
+
+
+def record(name, passed, detail=""):
+    status = "PASS" if passed else "FAIL"
+    print(f"[{status}] {name}: {detail}")
+    results.append((name, passed, detail))
+
+
+def make_photo_base64():
+    img = Image.new("RGB", (300, 400), color=(220, 200, 180))
+    d = ImageDraw.Draw(img)
+    d.ellipse((110, 40, 190, 120), fill=(230, 200, 170))
+    d.rectangle((100, 120, 200, 300), fill=(80, 120, 180))
+    d.rectangle((110, 300, 145, 390), fill=(60, 60, 80))
+    d.rectangle((155, 300, 190, 390), fill=(60, 60, 80))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def make_medical_report_image_base64():
+    img = Image.new("RGB", (800, 1000), color=(255, 255, 255))
+    d = ImageDraw.Draw(img)
+    lines = [
+        "CITY HEALTH DIAGNOSTICS",
+        "Patient: John Smith    Age: 45    DOB: 1980-03-12",
+        "Date of Report: 2026-04-01",
+        "",
+        "BLOOD TEST RESULTS:",
+        "Total Cholesterol: 260 mg/dL  (HIGH - ref < 200)",
+        "LDL Cholesterol:   180 mg/dL  (HIGH)",
+        "HDL Cholesterol:    38 mg/dL  (LOW)",
+        "Triglycerides:     220 mg/dL  (HIGH)",
+        "Fasting Glucose:   145 mg/dL  (HIGH - pre-diabetic range)",
+        "HbA1c:             6.8 %      (elevated)",
+        "Hemoglobin:       13.5 g/dL   (normal)",
+        "",
+        "VITALS:",
+        "Blood Pressure: 148/95 mmHg (Stage 1 Hypertension)",
+        "",
+        "DOCTOR'S NOTES:",
+        "Patient shows elevated cholesterol, pre-diabetic glucose",
+        "levels, and stage 1 hypertension. Recommend low-sodium,",
+        "low-sugar diet. Avoid fried/processed foods. Reduce",
+        "saturated fats. Start moderate-intensity exercise but",
+        "avoid heavy weightlifting until BP controlled.",
+        "",
+        "MEDICATIONS: Metformin 500mg BD, Atorvastatin 20mg OD",
+    ]
+    y = 30
+    for line in lines:
+        d.text((30, y), line, fill=(0, 0, 0))
+        y += 28
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def make_medical_report_pdf_base64():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    c.setFont("Helvetica-Bold", 14)
+    c.drawString(50, 750, "CITY HEALTH DIAGNOSTICS - Blood Test Report")
+    c.setFont("Helvetica", 11)
+    y = 720
+    lines = [
+        "Patient: Michael Roberts    Age: 52    Date: 2026-04-02",
+        "",
+        "BLOOD TEST RESULTS:",
+        "Total Cholesterol: 275 mg/dL  (HIGH - reference < 200)",
+        "LDL Cholesterol:   195 mg/dL  (HIGH)",
+        "HDL Cholesterol:    35 mg/dL  (LOW)",
+        "Triglycerides:     250 mg/dL  (HIGH)",
+        "Fasting Blood Sugar: 160 mg/dL (HIGH - diabetic range)",
+        "HbA1c:             7.5%       (diabetic)",
+        "Hemoglobin:        12.8 g/dL  (slightly low)",
+        "",
+        "VITALS:",
+        "Blood Pressure: 155/98 mmHg (Stage 2 Hypertension)",
+        "",
+        "DOCTOR'S NOTES:",
+        "Patient diagnosed with type-2 diabetes, hypertension and",
+        "hyperlipidemia. Strictly avoid sugary foods, refined carbs,",
+        "fried foods, and high-sodium items. Recommend DASH diet.",
+        "Start with low-impact exercise (walking, swimming). Avoid",
+        "intense weightlifting and high-impact activities until BP",
+        "is controlled.",
+        "",
+        "MEDICATIONS: Metformin 1000mg BD, Losartan 50mg OD,",
+        "Atorvastatin 40mg OD.",
+    ]
+    for line in lines:
+        c.drawString(50, y, line)
+        y -= 18
+    c.showPage()
+    c.save()
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+# ---------- 1. Create user ----------
+print("\n=== Creating test user ===")
+photo_b64 = make_photo_base64()
+new_user_payload = {
+    "name": "Priya Sharma",
+    "email": f"priya.sharma.{int(time.time())}@example.com",
+    "password": "SecurePass!2026",
+    "photo": photo_b64,
+    "age": 38,
+    "height": 162.0,
+    "weight": 74.5,
+    "medical_issues": "Mild acid reflux",
+    "dietary_preferences": ["vegetarian", "low-sodium"],
 }
+r = requests.post(f"{API}/users", json=new_user_payload, timeout=30)
+if r.status_code != 200:
+    record("Create user", False, f"HTTP {r.status_code} - {r.text[:200]}")
+    sys.exit(1)
+user_id = r.json()["id"]
+record("Create user", True, f"user_id={user_id}")
 
-class APITester:
-    def __init__(self):
-        self.user_id = None
-        self.reminder_id = None
-        self.session = requests.Session()
-        self.session.headers.update({
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        })
-        
-    def log(self, message, level="INFO"):
-        print(f"[{level}] {message}")
-        
-    def test_health_check(self):
-        """Test health check endpoint"""
-        self.log("Testing health check endpoint...")
-        try:
-            response = self.session.get(f"{API_BASE_URL}/health")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Health check passed: {data}")
-                return True
-            else:
-                self.log(f"❌ Health check failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Health check error: {str(e)}", "ERROR")
-            return False
-    
-    def test_create_user(self):
-        """Test user creation"""
-        self.log("Testing user creation...")
-        try:
-            response = self.session.post(f"{API_BASE_URL}/users", json=TEST_USER_DATA)
-            if response.status_code == 200:
-                data = response.json()
-                self.user_id = data.get("id")
-                self.log(f"✅ User created successfully: {data}")
-                
-                # Save credentials for future tests
-                with open("/app/memory/test_credentials.md", "a") as f:
-                    f.write(f"\n## Smart Diet App Test User\n")
-                    f.write(f"- User ID: {self.user_id}\n")
-                    f.write(f"- Email: {TEST_USER_DATA['email']}\n")
-                    f.write(f"- Name: {TEST_USER_DATA['name']}\n")
-                    f.write(f"- Created: {datetime.now().isoformat()}\n")
-                
-                return True
-            else:
-                self.log(f"❌ User creation failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ User creation error: {str(e)}", "ERROR")
-            return False
-    
-    def test_get_user(self):
-        """Test getting user profile"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing get user profile...")
-        try:
-            response = self.session.get(f"{API_BASE_URL}/users/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ User profile retrieved: {data.get('name')} - {data.get('email')}")
-                return True
-            else:
-                self.log(f"❌ Get user failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Get user error: {str(e)}", "ERROR")
-            return False
-    
-    def test_generate_diet_plan(self):
-        """Test AI diet plan generation"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing diet plan generation...")
-        try:
-            response = self.session.post(f"{API_BASE_URL}/diet-plan/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Diet plan generated successfully: Plan ID {data.get('id')}")
-                plan_data = data.get('plan', {})
-                if 'breakfast' in plan_data and 'lunch' in plan_data:
-                    self.log(f"   - Breakfast: {plan_data['breakfast'].get('name', 'N/A')}")
-                    self.log(f"   - Total calories: {plan_data.get('total_calories', 'N/A')}")
-                return True
-            else:
-                self.log(f"❌ Diet plan generation failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Diet plan generation error: {str(e)}", "ERROR")
-            return False
-    
-    def test_get_diet_plan(self):
-        """Test retrieving diet plan"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing get diet plan...")
-        try:
-            response = self.session.get(f"{API_BASE_URL}/diet-plan/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Diet plan retrieved successfully")
-                plan_data = data.get('plan_data', {})
-                if plan_data:
-                    self.log(f"   - Plan contains: {list(plan_data.keys())}")
-                return True
-            else:
-                self.log(f"❌ Get diet plan failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Get diet plan error: {str(e)}", "ERROR")
-            return False
-    
-    def test_generate_exercise_plan(self):
-        """Test AI exercise plan generation"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing exercise plan generation...")
-        try:
-            response = self.session.post(f"{API_BASE_URL}/exercise-plan/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Exercise plan generated successfully: Plan ID {data.get('id')}")
-                plan_data = data.get('plan', {})
-                exercises = plan_data.get('exercises', [])
-                if exercises:
-                    self.log(f"   - Number of exercises: {len(exercises)}")
-                    self.log(f"   - First exercise: {exercises[0].get('name', 'N/A')}")
-                return True
-            else:
-                self.log(f"❌ Exercise plan generation failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Exercise plan generation error: {str(e)}", "ERROR")
-            return False
-    
-    def test_get_exercise_plan(self):
-        """Test retrieving exercise plan"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing get exercise plan...")
-        try:
-            response = self.session.get(f"{API_BASE_URL}/exercise-plan/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Exercise plan retrieved successfully")
-                plan_data = data.get('plan_data', {})
-                if plan_data:
-                    self.log(f"   - Plan contains: {list(plan_data.keys())}")
-                return True
-            else:
-                self.log(f"❌ Get exercise plan failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Get exercise plan error: {str(e)}", "ERROR")
-            return False
-    
-    def test_health_tracking(self):
-        """Test health tracking endpoints"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing health tracking...")
-        success_count = 0
-        
-        # Test weight logging
-        try:
-            weight_data = {"date": datetime.now().isoformat(), "weight": 69.5}
-            response = self.session.post(f"{API_BASE_URL}/health-tracking/{self.user_id}/weight", json=weight_data)
-            if response.status_code == 200:
-                self.log("✅ Weight logging successful")
-                success_count += 1
-            else:
-                self.log(f"❌ Weight logging failed: {response.status_code} - {response.text}", "ERROR")
-        except Exception as e:
-            self.log(f"❌ Weight logging error: {str(e)}", "ERROR")
-        
-        # Test sleep logging
-        try:
-            sleep_data = {"date": datetime.now().isoformat(), "hours": 7.5}
-            response = self.session.post(f"{API_BASE_URL}/health-tracking/{self.user_id}/sleep", json=sleep_data)
-            if response.status_code == 200:
-                self.log("✅ Sleep logging successful")
-                success_count += 1
-            else:
-                self.log(f"❌ Sleep logging failed: {response.status_code} - {response.text}", "ERROR")
-        except Exception as e:
-            self.log(f"❌ Sleep logging error: {str(e)}", "ERROR")
-        
-        # Test exercise logging
-        try:
-            exercise_data = {"date": datetime.now().isoformat(), "completed": True, "exercise_name": "Morning Yoga"}
-            response = self.session.post(f"{API_BASE_URL}/health-tracking/{self.user_id}/exercise", json=exercise_data)
-            if response.status_code == 200:
-                self.log("✅ Exercise logging successful")
-                success_count += 1
-            else:
-                self.log(f"❌ Exercise logging failed: {response.status_code} - {response.text}", "ERROR")
-        except Exception as e:
-            self.log(f"❌ Exercise logging error: {str(e)}", "ERROR")
-        
-        # Test getting all tracking data
-        try:
-            response = self.session.get(f"{API_BASE_URL}/health-tracking/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log("✅ Health tracking data retrieval successful")
-                self.log(f"   - Weight logs: {len(data.get('weight_logs', []))}")
-                self.log(f"   - Sleep logs: {len(data.get('sleep_logs', []))}")
-                self.log(f"   - Exercise logs: {len(data.get('exercise_logs', []))}")
-                success_count += 1
-            else:
-                self.log(f"❌ Get health tracking failed: {response.status_code} - {response.text}", "ERROR")
-        except Exception as e:
-            self.log(f"❌ Get health tracking error: {str(e)}", "ERROR")
-        
-        return success_count == 4
-    
-    def test_reminders(self):
-        """Test reminders endpoints"""
-        if not self.user_id:
-            self.log("❌ No user ID available for testing", "ERROR")
-            return False
-            
-        self.log("Testing reminders...")
-        
-        # Test getting reminders
-        try:
-            response = self.session.get(f"{API_BASE_URL}/reminders/{self.user_id}")
-            if response.status_code == 200:
-                data = response.json()
-                self.log(f"✅ Reminders retrieved successfully: {len(data)} reminders")
-                if data:
-                    self.reminder_id = data[0].get("_id")
-                    self.log(f"   - First reminder: {data[0].get('type')} at {data[0].get('time')}")
-                    
-                    # Test updating a reminder
-                    if self.reminder_id:
-                        update_data = {"type": "breakfast", "time": "08:30", "enabled": True}
-                        update_response = self.session.put(f"{API_BASE_URL}/reminders/{self.reminder_id}", json=update_data)
-                        if update_response.status_code == 200:
-                            self.log("✅ Reminder update successful")
-                            return True
-                        else:
-                            self.log(f"❌ Reminder update failed: {update_response.status_code} - {update_response.text}", "ERROR")
-                            return False
-                return True
-            else:
-                self.log(f"❌ Get reminders failed: {response.status_code} - {response.text}", "ERROR")
-                return False
-        except Exception as e:
-            self.log(f"❌ Reminders error: {str(e)}", "ERROR")
-            return False
-    
-    def run_all_tests(self):
-        """Run all API tests"""
-        self.log("=" * 60)
-        self.log("SMART DIET APP BACKEND API TESTING")
-        self.log("=" * 60)
-        
-        tests = [
-            ("Health Check", self.test_health_check),
-            ("Create User", self.test_create_user),
-            ("Get User", self.test_get_user),
-            ("Generate Diet Plan", self.test_generate_diet_plan),
-            ("Get Diet Plan", self.test_get_diet_plan),
-            ("Generate Exercise Plan", self.test_generate_exercise_plan),
-            ("Get Exercise Plan", self.test_get_exercise_plan),
-            ("Health Tracking", self.test_health_tracking),
-            ("Reminders", self.test_reminders),
-        ]
-        
-        results = {}
-        for test_name, test_func in tests:
-            self.log(f"\n--- {test_name} ---")
-            try:
-                results[test_name] = test_func()
-            except Exception as e:
-                self.log(f"❌ {test_name} failed with exception: {str(e)}", "ERROR")
-                results[test_name] = False
-        
-        # Summary
-        self.log("\n" + "=" * 60)
-        self.log("TEST SUMMARY")
-        self.log("=" * 60)
-        
-        passed = sum(1 for result in results.values() if result)
-        total = len(results)
-        
-        for test_name, result in results.items():
-            status = "✅ PASS" if result else "❌ FAIL"
-            self.log(f"{test_name}: {status}")
-        
-        self.log(f"\nOverall: {passed}/{total} tests passed")
-        
-        if self.user_id:
-            self.log(f"Test user ID: {self.user_id}")
-        
-        return results
+# ---------- 2. Diet plan BEFORE medical analysis ----------
+print("\n=== Diet plan (pre-medical-analysis) ===")
+r = requests.post(f"{API}/diet-plan/{user_id}", timeout=180)
+if r.status_code != 200:
+    record("POST /api/diet-plan (pre-medical)", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    plan = r.json().get("plan", {})
+    has_meals = all(k in plan for k in ("breakfast", "lunch", "dinner"))
+    has_warnings_key = "warnings" in plan
+    record(
+        "POST /api/diet-plan (pre-medical)",
+        has_meals and has_warnings_key,
+        f"keys={list(plan.keys())[:8]} warnings={plan.get('warnings')}",
+    )
+    rg = requests.get(f"{API}/diet-plan/{user_id}", timeout=30)
+    record("GET /api/diet-plan (pre)", rg.status_code == 200, f"HTTP {rg.status_code}")
 
-if __name__ == "__main__":
-    tester = APITester()
-    results = tester.run_all_tests()
-    
-    # Exit with error code if any tests failed
-    if not all(results.values()):
-        sys.exit(1)
+# ---------- 3. Exercise plan BEFORE medical analysis ----------
+print("\n=== Exercise plan (pre-medical-analysis) ===")
+r = requests.post(f"{API}/exercise-plan/{user_id}", timeout=180)
+if r.status_code != 200:
+    record("POST /api/exercise-plan (pre-medical)", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    plan = r.json().get("plan", {})
+    has_exercises = isinstance(plan.get("exercises"), list) and len(plan["exercises"]) >= 3
+    has_warnings_key = "warnings" in plan
+    record(
+        "POST /api/exercise-plan (pre-medical)",
+        has_exercises and has_warnings_key,
+        f"count={len(plan.get('exercises', []))} warnings={plan.get('warnings')}",
+    )
+    rg = requests.get(f"{API}/exercise-plan/{user_id}", timeout=30)
+    record("GET /api/exercise-plan (pre)", rg.status_code == 200, f"HTTP {rg.status_code}")
+
+# ---------- 4. Medical Report Analysis - Image ----------
+print("\n=== Medical Report Analysis (IMAGE) ===")
+img_b64 = make_medical_report_image_base64()
+r = requests.post(
+    f"{API}/analyze-medical-report",
+    json={"user_id": user_id, "report_image": img_b64},
+    timeout=180,
+)
+if r.status_code != 200:
+    record("POST /api/analyze-medical-report (image)", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    analysis = r.json()
+    has_findings = "findings" in analysis
+    has_restrictions = "dietary_restrictions" in analysis
+    has_limits = "exercise_limitations" in analysis
+    record(
+        "POST /api/analyze-medical-report (image)",
+        has_findings and has_restrictions and has_limits,
+        f"concerns={analysis.get('concerns')}, dietary_restrictions={analysis.get('dietary_restrictions')}",
+    )
+    ru = requests.get(f"{API}/users/{user_id}", timeout=30)
+    persisted = "medical_analysis" in (ru.json() if ru.ok else {})
+    record("medical_analysis persisted on user (after image)", persisted,
+           f"has={persisted}")
+
+# ---------- 5. Diet plan AFTER medical analysis ----------
+print("\n=== Diet plan (POST-medical-analysis, expect warnings) ===")
+r = requests.post(f"{API}/diet-plan/{user_id}", timeout=180)
+if r.status_code != 200:
+    record("POST /api/diet-plan (post-medical)", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    plan = r.json().get("plan", {})
+    warnings = plan.get("warnings")
+    ok = isinstance(warnings, list) and len(warnings) > 0
+    record(
+        "Diet plan includes populated warnings after medical analysis",
+        ok,
+        f"warnings={warnings}",
+    )
+
+# ---------- 6. Exercise plan AFTER medical analysis ----------
+print("\n=== Exercise plan (POST-medical-analysis, expect warnings) ===")
+r = requests.post(f"{API}/exercise-plan/{user_id}", timeout=180)
+if r.status_code != 200:
+    record("POST /api/exercise-plan (post-medical)", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    plan = r.json().get("plan", {})
+    warnings = plan.get("warnings")
+    ok = isinstance(warnings, list) and len(warnings) > 0
+    record(
+        "Exercise plan includes populated warnings after medical analysis",
+        ok,
+        f"warnings={warnings}",
+    )
+
+# ---------- 7. Medical Report Analysis - PDF ----------
+print("\n=== Medical Report Analysis (PDF) ===")
+pdf_b64 = make_medical_report_pdf_base64()
+r = requests.post(
+    f"{API}/analyze-medical-report-pdf",
+    json={"user_id": user_id, "pdf_base64": pdf_b64, "file_name": "blood_report.pdf"},
+    timeout=180,
+)
+if r.status_code != 200:
+    record("POST /api/analyze-medical-report-pdf", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    analysis = r.json()
+    ok = "findings" in analysis and "dietary_restrictions" in analysis
+    record(
+        "POST /api/analyze-medical-report-pdf",
+        ok,
+        f"concerns={analysis.get('concerns')} dietary_restrictions={analysis.get('dietary_restrictions')}",
+    )
+
+# ---------- 8. AI Coach Chat ----------
+print("\n=== AI Coach Chat ===")
+coach_payload = {
+    "user_id": user_id,
+    "message": "I'm feeling low-energy today. Given my health report, what should I eat for lunch?",
+    "history": [
+        {"role": "user", "content": "Hi coach!"},
+        {"role": "assistant", "content": "Hi Priya! Happy to help you with your nutrition."},
+    ],
+}
+r = requests.post(f"{API}/ai-coach-chat", json=coach_payload, timeout=180)
+if r.status_code != 200:
+    record("POST /api/ai-coach-chat", False, f"HTTP {r.status_code} - {r.text[:400]}")
+else:
+    body = r.json()
+    reply = body.get("reply", "")
+    ok = isinstance(reply, str) and len(reply.strip()) > 20
+    record("POST /api/ai-coach-chat", ok, f"reply_len={len(reply)} preview={reply[:160]!r}")
+
+r = requests.post(f"{API}/ai-coach-chat", json={"user_id": user_id, "message": "  "}, timeout=30)
+record("AI coach rejects empty message", r.status_code == 400, f"HTTP {r.status_code}")
+
+# ---------- 9. User Update (flexible dict, preserves medical_analysis) ----------
+print("\n=== User update flexible dict preserves medical_analysis ===")
+ru_before = requests.get(f"{API}/users/{user_id}", timeout=30).json()
+med_before = ru_before.get("medical_analysis")
+
+partial_update = {"age": 39, "weight": 73.0, "dietary_preferences": ["vegetarian", "low-sodium", "low-sugar"]}
+r = requests.put(f"{API}/users/{user_id}", json=partial_update, timeout=30)
+record("PUT /api/users (partial dict)", r.status_code == 200, f"HTTP {r.status_code} {r.text[:100]}")
+
+ru_after = requests.get(f"{API}/users/{user_id}", timeout=30).json()
+record(
+    "Partial update kept medical_analysis intact",
+    ru_after.get("medical_analysis") == med_before and med_before is not None,
+    f"preserved={ru_after.get('medical_analysis') == med_before}",
+)
+record(
+    "Partial update applied new values",
+    ru_after.get("age") == 39 and ru_after.get("weight") == 73.0
+    and "low-sugar" in (ru_after.get("dietary_preferences") or []),
+    f"age={ru_after.get('age')} weight={ru_after.get('weight')} prefs={ru_after.get('dietary_preferences')}",
+)
+
+# ---------- Summary ----------
+print("\n=============== SUMMARY ===============")
+passed = sum(1 for _, p, _ in results if p)
+total = len(results)
+for name, p, detail in results:
+    print(f"{'PASS' if p else 'FAIL'}: {name}")
+print(f"\n{passed}/{total} tests passed")
+
+# Save credentials for follow-up
+cred_file = Path("/app/memory/test_credentials.md")
+try:
+    existing = cred_file.read_text() if cred_file.exists() else ""
+    addition = f"\n## Backend Test Run (auto-added)\n- user_id: {user_id}\n- email: {new_user_payload['email']}\n"
+    if user_id not in existing:
+        cred_file.write_text(existing + addition)
+except Exception as e:
+    print(f"(could not write credentials: {e})")
+
+sys.exit(0 if passed == total else 1)

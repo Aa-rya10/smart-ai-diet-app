@@ -63,6 +63,15 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="coach"
+        options={{
+          title: 'Coach',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="chatbubbles" size={26} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="track"
         options={{
           title: 'Track',

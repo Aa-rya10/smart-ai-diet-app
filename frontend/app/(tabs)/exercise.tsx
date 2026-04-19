@@ -31,6 +31,7 @@ interface ExercisePlanData {
   exercises: Exercise[];
   total_duration_minutes: number;
   total_calories_burned: number;
+  warnings?: string[];
   recommendations?: string;
 }
 
@@ -231,6 +232,21 @@ export default function ExerciseScreen() {
       </LinearGradient>
 
       <View style={styles.content}>
+        {exercisePlan.warnings && exercisePlan.warnings.length > 0 && (
+          <View style={styles.warningsCard}>
+            <View style={styles.warningsHeader}>
+              <Ionicons name="warning" size={22} color="#E65100" />
+              <Text style={styles.warningsTitle}>Exercise Warnings (from your report)</Text>
+            </View>
+            {exercisePlan.warnings.map((w, i) => (
+              <View key={i} style={styles.warningRow}>
+                <Text style={styles.warningBullet}>•</Text>
+                <Text style={styles.warningText}>{w}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
         {exercisePlan.exercises.map((exercise, index) => (
           <View key={index} style={styles.exerciseCard}>
             <TouchableOpacity
@@ -607,6 +623,44 @@ const styles = StyleSheet.create({
     padding: 16,
     marginTop: 8,
     marginBottom: 16,
+  },
+  warningsCard: {
+    backgroundColor: '#FFF3E0',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#E65100',
+  },
+  warningsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  warningsTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#E65100',
+    marginLeft: 10,
+    flex: 1,
+  },
+  warningRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
+  warningBullet: {
+    color: '#E65100',
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginRight: 8,
+    lineHeight: 20,
+  },
+  warningText: {
+    fontSize: 14,
+    color: '#333',
+    lineHeight: 20,
+    flex: 1,
   },
   recommendationsTitle: {
     fontSize: 16,

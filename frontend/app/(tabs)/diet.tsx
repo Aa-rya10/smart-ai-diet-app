@@ -26,11 +26,13 @@ interface MealInfo {
 }
 
 interface DietPlanData {
+  body_analysis?: string;
   breakfast: MealInfo;
   lunch: MealInfo;
   dinner: MealInfo;
   snacks?: MealInfo[];
   total_calories: number;
+  warnings?: string[];
   recommendations?: string;
 }
 
@@ -162,6 +164,21 @@ export default function DietScreen() {
               <Text style={styles.bodyAnalysisTitle}>Body Type Analysis</Text>
             </View>
             <Text style={styles.bodyAnalysisText}>{dietPlan.body_analysis}</Text>
+          </View>
+        )}
+
+        {dietPlan.warnings && dietPlan.warnings.length > 0 && (
+          <View style={styles.warningsCard}>
+            <View style={styles.warningsHeader}>
+              <Ionicons name="warning" size={22} color="#E65100" />
+              <Text style={styles.warningsTitle}>Health Warnings (from your report)</Text>
+            </View>
+            {dietPlan.warnings.map((w, i) => (
+              <View key={i} style={styles.warningRow}>
+                <Text style={styles.warningBullet}>•</Text>
+                <Text style={styles.warningText}>{w}</Text>
+              </View>
+            ))}
           </View>
         )}
         
@@ -313,6 +330,44 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#333',
     lineHeight: 22,
+  },
+  warningsCard: {
+    backgroundColor: '#FFF3E0',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: '#E65100',
+  },
+  warningsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  warningsTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#E65100',
+    marginLeft: 10,
+    flex: 1,
+  },
+  warningRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
+  warningBullet: {
+    color: '#E65100',
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginRight: 8,
+    lineHeight: 20,
+  },
+  warningText: {
+    fontSize: 14,
+    color: '#333',
+    lineHeight: 20,
+    flex: 1,
   },
   mealCard: {
     backgroundColor: '#fff',
