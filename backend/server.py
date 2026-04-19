@@ -14,6 +14,28 @@ import bcrypt
 import io
 from pypdf import PdfReader
 
+
+async def _ai_json_with_retry(chat, message, max_retries=2):
+    """Send message to AI and parse JSON, retrying on empty/invalid responses."""
+    for attempt in range(max_retries + 1):
+        try:
+            response = await chat.send_message(message)
+            response_text = (response or "").strip()
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            elif response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            if not response_text:
+                raise ValueError("Empty response from AI")
+            return json.loads(response_text)
+        except (json.JSONDecodeError, ValueError):
+            if attempt < max_retries:
+                continue
+            raise
+
 # Load environment variables
 load_dotenv()
 
@@ -248,17 +270,7 @@ Format the response as JSON with this structure:
 """
         
         message = UserMessage(text=prompt, file_contents=[image_content])
-        response = await chat.send_message(message)
-        
-        # Parse AI response
-        response_text = response.strip()
-        if response_text.startswith("```json"):
-            response_text = response_text[7:]
-        if response_text.endswith("```"):
-            response_text = response_text[:-3]
-        response_text = response_text.strip()
-        
-        diet_data = json.loads(response_text)
+        diet_data = await _ai_json_with_retry(chat, message, max_retries=2)
         
         # Save to database
         diet_plan = {
@@ -359,17 +371,7 @@ Format as JSON:
 """
         
         message = UserMessage(text=prompt)
-        response = await chat.send_message(message)
-        
-        # Parse response
-        response_text = response.strip()
-        if response_text.startswith("```json"):
-            response_text = response_text[7:]
-        if response_text.endswith("```"):
-            response_text = response_text[:-3]
-        response_text = response_text.strip()
-        
-        exercise_data = json.loads(response_text)
+        exercise_data = await _ai_json_with_retry(chat, message, max_retries=2)
         
         # Add video URLs (using YouTube search)
         for exercise in exercise_data.get("exercises", []):
