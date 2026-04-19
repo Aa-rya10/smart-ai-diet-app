@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import axios from 'axios';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -47,6 +48,13 @@ export default function ExerciseScreen() {
   useEffect(() => {
     loadExercisePlan();
   }, []);
+
+  // Auto-refresh when Exercise tab becomes focused.
+  useFocusEffect(
+    useCallback(() => {
+      loadExercisePlan();
+    }, [])
+  );
 
   const loadExercisePlan = async () => {
     setLoading(true);

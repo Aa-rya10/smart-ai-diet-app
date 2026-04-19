@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import axios from 'axios';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -35,6 +35,12 @@ export default function ProfileScreen() {
   useEffect(() => {
     loadUserData();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadUserData();
+    }, [])
+  );
 
   const loadUserData = async () => {
     setLoading(true);
@@ -129,7 +135,16 @@ export default function ProfileScreen() {
             text: 'Logout',
             style: 'destructive',
             onPress: async () => {
-              await AsyncStorage.clear();
+              try {
+                await AsyncStorage.clear();
+              } catch {}
+              // Clear in-memory state first so tabs don't flash stale data
+              setUser(null);
+              setReminders([]);
+              // Pop any pushed routes then go to the welcome screen
+              try {
+                router.dismissAll?.();
+              } catch {}
               router.replace('/');
             },
           },

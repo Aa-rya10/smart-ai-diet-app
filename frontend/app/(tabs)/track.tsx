@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LineChart } from 'react-native-gifted-charts';
+import { useFocusEffect } from 'expo-router';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -35,6 +36,12 @@ export default function TrackScreen() {
   useEffect(() => {
     loadHealthData();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHealthData();
+    }, [])
+  );
 
   const loadHealthData = async () => {
     setLoading(true);

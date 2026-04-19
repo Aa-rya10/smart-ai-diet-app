@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import axios from 'axios';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 
 const API_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -28,6 +29,14 @@ export default function HomeScreen() {
   useEffect(() => {
     loadUserData();
   }, []);
+
+  // Re-load whenever the Home tab becomes focused, so changes from Track
+  // or Customize Diet reflect automatically without a manual reload.
+  useFocusEffect(
+    useCallback(() => {
+      loadUserData();
+    }, [])
+  );
 
   const calculateBMI = (weight: number, heightCm: number) => {
     const heightM = heightCm / 100;

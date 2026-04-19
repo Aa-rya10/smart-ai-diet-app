@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -10,6 +10,13 @@ export default function Index() {
   useEffect(() => {
     checkUser();
   }, []);
+
+  // Re-check on every focus so that after logout the welcome screen displays correctly.
+  useFocusEffect(
+    useCallback(() => {
+      checkUser();
+    }, [])
+  );
 
   const checkUser = async () => {
     try {
