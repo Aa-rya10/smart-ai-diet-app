@@ -6,14 +6,14 @@ A comprehensive AI-powered health and fitness mobile application built with Expo
 
 ### 🍎 Core Functionality
 - **User Profile Management**: Upload photo, track age, height, weight, and medical information
-- **AI-Powered Diet Plans**: Personalized meal plans generated using GPT-5.2 based on user profile and photo
+- **AI-Powered Diet Plans**: Personalized meal plans generated using Google Gemini 2.5 Pro based on user profile and photo
 - **AI-Powered Exercise Routines**: Custom workout plans with video tutorials and calorie tracking
 - **Health Tracking**: Monitor weight, sleep patterns, and exercise completion
 - **Smart Reminders**: Configurable notifications for meals, water intake, and sleep
 - **Dietary Preferences**: Support for Vegetarian, Vegan, Gluten-Free, Keto, and custom preferences
 
 ### 🤖 AI Integration
-- Uses OpenAI GPT-5.2 via Emergent LLM Key
+- Uses Google Gemini 2.5 Pro via Emergent LLM Key
 - Vision-based user analysis from uploaded photos
 - Personalized recommendations based on health data
 - Natural language meal and exercise descriptions
@@ -176,7 +176,7 @@ Test credentials are stored in `/app/memory/test_credentials.md`
 ## Key Features Implemented
 
 1. **Onboarding Flow**: Multi-step user registration with photo upload
-2. **AI Integration**: GPT-5.2 for personalized diet and exercise plans
+2. **AI Integration**: Google Gemini 2.5 Pro (vision + text) for personalized diet plans, exercise routines, medical report analysis, and AI Coach chatbot
 3. **Visual Analysis**: AI analyzes user photos for better recommendations
 4. **Health Dashboard**: Real-time stats and progress visualization
 5. **Exercise Tracking**: Mark exercises as complete, track streaks
